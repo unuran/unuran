@@ -1181,6 +1181,7 @@ sub print_C_routines {
 void run_verify_generator( FILE *LOG, int line, UNUR_PAR *par )
 {
 	UNUR_GEN *gen;
+	unsigned int distr_type;
 	int i;
 
 	/* switch to verifying mode */
@@ -1190,8 +1191,45 @@ void run_verify_generator( FILE *LOG, int line, UNUR_PAR *par )
 	gen = unur_init( par ); abort_if_NULL(LOG, line, gen);
 
 	/* run generator */
-	for (i=0; i<VIOLATE_SAMPLE_SIZE; i++)
-		unur_sample_cont(gen);
+	distr_type = unur_distr_get_type(unur_get_distr(gen));
+	switch (distr_type) {
+
+	case UNUR_DISTR_DISCR:
+		for (i=0; i<VIOLATE_SAMPLE_SIZE; i++)
+			unur_sample_discr(gen);
+		break;
+
+	case UNUR_DISTR_CONT:
+	case UNUR_DISTR_CEMP:
+		for (i=0; i<VIOLATE_SAMPLE_SIZE; i++)
+			unur_sample_cont(gen);
+		break;
+
+	case UNUR_DISTR_CVEC:
+	case UNUR_DISTR_CVEMP:
+	case UNUR_DISTR_MATR:
+		{
+			int dim = unur_get_dimension(gen);
+			double *vec = (dim > 0) ? malloc( (size_t)dim * sizeof(double) ) : NULL;
+			if (vec == NULL) {
+				unur_free(gen);
+				abort_if_NULL(LOG, line, vec);
+			}
+			for (i=0; i<VIOLATE_SAMPLE_SIZE; i++) {
+				if (distr_type == UNUR_DISTR_MATR)
+					unur_sample_matr(gen, vec);
+				else
+					unur_sample_vec(gen, vec);
+			}
+			free(vec);
+		}
+		break;
+
+	default: /* unknown ! */
+		fprintf(stderr,"\\ncannot handle distribution type! ... aborted\\n");
+		unur_free(gen);
+		exit(EXIT_FAILURE);
+	}
 
 	/* destroy generator */
 	unur_free(gen); 
